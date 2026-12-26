@@ -35,9 +35,9 @@ The system was implemented as five cooperating layers. Table 5.1 summarises the 
 | Infrastructure | Terraform (HCL) | 11 modules, 122 resource declarations |
 | Back end | Node.js / Express | 8,766 lines across 19 controllers, 13 models, 8 middleware, 8 utility modules |
 | API surface | REST over HTTPS | 90 endpoints across 18 route modules |
-| Database | PostgreSQL 15 on Amazon RDS | 19 tables, 11 under row-level security |
+| Database | PostgreSQL 16 on Amazon RDS | 19 tables, 11 under row-level security |
 | Front end | React (TypeScript) | 26,701 lines, 17 screens, bilingual English/Arabic |
-| Pipeline | GitHub Actions | 3 workflows, 6 pipeline stages |
+| Pipeline | GitHub Actions | 4 workflows, 6 pipeline stages |
 
 #### 5.2.1 Infrastructure Provisioning
 
@@ -119,16 +119,23 @@ The back end is packaged as a Docker image built from a multi-stage Dockerfile a
 
 The implemented interfaces follow the designs presented in Chapter 4, Section 4.5, with the additions recorded in the requirement-delta register. Each is presented with its corresponding figure.
 
-*(Figure placeholders — screenshots to be captured from a running instance and inserted here.)*
+- **Figure 5.1:** Login screen, showing the language toggle and bilingual presentation.
 
-- **Figure 5.1** — Login screen, showing the language toggle and bilingual presentation.
-- **Figure 5.2** — Doctor dashboard, showing the daily patient queue and the next-patient summary.
-- **Figure 5.3** — Consultation screen, showing the four-tab structure: structured clinical notes, electronic prescription and sick-leave generation, dental and body annotation, and billing items.
-- **Figure 5.4** — Staff reception dashboard, showing walk-in check-in and the visual queue board.
-- **Figure 5.5** — Patient portal, showing appointments, released laboratory results, and billing history.
-- **Figure 5.6** — Superadmin account management screen.
-- **Figure 5.7** — Bilingual printable invoice, which renders both languages regardless of interface language in order to match the clinic's existing physical document.
-- **Figure 5.8** — Arabic right-to-left rendering of the doctor dashboard, demonstrating full layout mirroring rather than text translation alone.
+  ![Figure 5.1: Login screen](../readme/login.jpg)
+
+- **Figure 5.2:** Doctor dashboard, showing the daily patient queue and the next-patient summary. *(Screenshot pending authenticated capture from the hosted demo.)*
+- **Figure 5.3:** Consultation screen, showing the four-tab structure: structured clinical notes, electronic prescription and sick-leave generation, dental and body annotation, and billing items. *(Screenshot pending authenticated capture from the hosted demo.)*
+- **Figure 5.4:** Staff reception dashboard, showing walk-in check-in and the visual queue board.
+
+  ![Figure 5.4: Staff reception dashboard](../readme/staff-dashboard.jpg)
+
+- **Figure 5.5:** Patient portal, showing appointments, released laboratory results, and billing history.
+
+  ![Figure 5.5: Patient portal](../readme/patient-dashboard.jpg)
+
+- **Figure 5.6:** Superadmin account management screen. *(Screenshot pending authenticated capture from the hosted demo.)*
+- **Figure 5.7:** Bilingual printable invoice, which renders both languages regardless of interface language in order to match the clinic's existing physical document. *(Screenshot pending authenticated capture from the hosted demo.)*
+- **Figure 5.8:** Arabic right-to-left rendering of the doctor dashboard, demonstrating full layout mirroring rather than text translation alone. *(Screenshot pending authenticated capture from the hosted demo; Arabic RTL rendering of the patient portal is captured in `../readme/patient-dashboard-ar.jpg`.)*
 
 ---
 
@@ -140,7 +147,7 @@ Testing for this project is necessarily broader than functional verification. A 
 
 | Activity | Method | Outcome |
 | --- | --- | --- |
-| Automated testing | Jest unit and integration suite | 192 tests passing |
+| Automated testing | Jest unit and integration suite | 206 tests passing (12 suites, incl. live PostgreSQL RLS isolation in CI) |
 | White-box testing | Static analysis and structured code review | 1 critical, 4 lesser findings; all remediated |
 | Black-box testing | Manual penetration testing against a running instance | Confirmed the critical finding exploitable; fix verified |
 | Security scanning | Trivy, SonarQube, Checkov | 0 critical/high findings at conclusion |
@@ -150,7 +157,7 @@ Testing for this project is necessarily broader than functional verification. A 
 
 #### 5.4.1 Automated Testing
 
-The back end carries 192 automated tests across 1,569 lines of test code. The suite deliberately concentrates on the security controls rather than on feature coverage, because an earlier test suite covering only pure utility functions had produced a coverage figure while asserting nothing about whether the system's access controls functioned.
+The back end carries 206 automated tests across 12 suites (1,717 lines of test code). The suite deliberately concentrates on the security controls rather than on feature coverage, because an earlier test suite covering only pure utility functions had produced a coverage figure while asserting nothing about whether the system's access controls functioned.
 
 Coverage is organised as follows:
 
@@ -167,7 +174,7 @@ Three properties of this suite are worth recording as methodology:
 2. **It was verified by mutation.** The patient session was deliberately altered to carry an administrator role, and exactly the seven isolation assertions failed. A suite that cannot be made to fail is not evidence.
 3. **It leaves no residue.** The entire suite executes inside a single transaction that is rolled back, with each test fenced by a savepoint. The database is left byte-identical, and the suite requires no privileged credentials.
 
-One limitation must be stated. The continuous integration runner has no PostgreSQL service, so this suite is skipped there and executes locally only. The database half of the two-layer authorisation claim is therefore verified, but not on every commit. Closing this requires a database service container and a seeding step in the pipeline, and is recorded as future work.
+The continuous integration pipeline runs this isolation suite on every pull request and push to `main`. The `sast` job in `.github/workflows/security-scan.yml` provisions an ephemeral `postgres:16-alpine` service container, applies `schema.sql`, configures the unprivileged `pdms_app` role with a per-run generated password, seeds two doctor fixtures (`src/backend/scripts/init-ci-db.js`), and executes all 206 tests (including all 75 live cross-tenant RLS assertions) prior to SonarQube analysis. Both halves of the two-layer authorisation claim are therefore verified automatically on every commit.
 
 #### 5.4.2 White-Box Testing
 

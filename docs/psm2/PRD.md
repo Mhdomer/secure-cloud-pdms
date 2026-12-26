@@ -8,8 +8,8 @@
 
 ## 1. System Overview
 
-Three-tier web application on AWS. Three user roles: Doctor, Admin, Patient.
-No role can access another role's data — enforced at API layer (RBAC middleware) AND database layer (PostgreSQL RLS).
+Three-tier web application on AWS. Four user roles: Superadmin, Doctor, Admin (Staff), and Patient (expanded from 3 in Sprint 3, see Section 2 and `report-delta.md` DELTA-001).
+No role can access another role's data: enforced at the API layer (RBAC middleware) AND database layer (PostgreSQL RLS across all 11 patient-data tables).
 
 **Stack:** React → ALB → Node.js/Express on EC2 → PostgreSQL on RDS
 **Region:** ap-southeast-1 (Singapore)
@@ -55,7 +55,7 @@ was not updated at the time, corrected here as of Sprint 3c).
 | UC-18 | Cancel Appointment | Admin | Status = 'cancelled'; record retained for audit |
 | UC-19 | Patient Self-Registration | Patient (unauthenticated) | Phone OTP (6-digit, 5-min TTL, single-use, rate-limited); national ID duplicate check before OTP send; patient sets own password; username = national ID |
 | UC-20 | Patient Books Own Appointment | Patient | `patient_id` always derived from session, never request body; same working-hours/overlap check as Admin booking; auto-assigns doctor on first booking if unassigned |
-| UC-21 | Patient Cancels Own Appointment | Patient | Ownership check (`existing.patient_id === session.patientId`) since `appointments` has no RLS |
+| UC-21 | Patient Cancels / Reschedules Own Appointment (incl. UC-21b) | Patient | Ownership check (`existing.patient_id === session.patientId`) backed by PostgreSQL RLS (`patient_update_appointments` + `SECURITY DEFINER` conflict helpers, added 2026-09-15) |
 
 Sprint 3c also added: UC-06's `assigned_doctor_id` is now selected from a `GET /doctors`
 directory (never typed as a UUID); `national_id` is now required at UC-06 registration with a
@@ -163,7 +163,9 @@ several stale/incorrect paths (e.g. `/api/patients/:id/doctor` never existed; th
 | GET | /api/appointments | Admin, Doctor, Patient | Scope always derived from session, never a query param |
 | PUT | /api/appointments/:appointmentId | Admin | Update; re-checks conflict + availability |
 | PATCH | /api/appointments/:appointmentId/confirm | Admin, Doctor | Sets status to `confirmed` |
-| PATCH | /api/appointments/:appointmentId/cancel | Admin, Patient | **Sprint 3c: Patient added (UC-21)** — Admin cancels any, Patient only their own (ownership checked in the controller, `appointments` has no RLS) |
+| PATCH | /api/appointments/:appointmentId/cancel | Admin, Patient | **Sprint 3c: Patient added (UC-21)**; Admin cancels any, Patient only their own (enforced in both controller ownership check and PostgreSQL RLS on `appointments`, added 2026-09-15) |
+
+*Note: Beyond the core six route groups above, `src/backend/src/routes/index.js` mounts 18 route modules in total, adding `departments`, `visits` (walk-in queue), `billing` / `billingHistory`, `clinicServices`, `invoices`, `labResults`, `sickLeaves`, `passwordSetup`, `notifications`, and `clinicalTemplates`.*
 
 ### Middleware Chain (every request)
 ```
@@ -273,8 +275,10 @@ CREATE TABLE appointments (
   cancelled_by      UUID REFERENCES users(user_id) ON DELETE SET NULL,
   cancellation_note TEXT
 );
--- No RLS — access boundaries are application-layer only (see rbacMiddleware.js + ownership
--- checks in appointmentsController.js), a deliberate scope decision from Sprint 3a.
+-- RLS + FORCE ROW LEVEL SECURITY enabled (added 2026-09-15). Double-booking
+-- checks under patient sessions use SECURITY DEFINER helpers
+-- (`appointment_conflict_id()`, `doctor_slot_taken()`) with pinned search_path.
+-- See `src/backend/src/config/schema.sql` and `docs/psm2/rls-expansion-2026-09-15.md`.
 ```
 
 ### doctor_availability (new, Sprint 3c)
@@ -359,10 +363,13 @@ app.current_patient_id  -- patients.patient_id, resolved server-side (patient se
 | `system_check_national_id` (SELECT) / `system_insert_patients` (INSERT) — **new Sprint 3c** | PERMISSIVE | `app.current_role = 'system'` — narrow carve-out, set only inside `patientRegistrationController.js` for UC-19 (self-registration happens before any real session exists); `setupRLSContext` never produces this role |
 | `patient_self_assign_doctor` (UPDATE) — **new Sprint 3c** | PERMISSIVE | `user_id = app.current_user_id AND assigned_doctor_id IS NULL` — lets a patient self-assign a doctor exactly once, on their first self-booked appointment (UC-20); once set, this policy's `USING` clause no longer matches, so it can never be used to change an existing assignment (that stays Admin-only, UC-09) |
 
-### appointments, doctors, doctor_availability, otp_verifications, users, audit_log
-No RLS — access boundaries are entirely application-layer (`rbacMiddleware.js` +
-ownership checks in the relevant controller), a deliberate Sprint 3a scope decision that
-Sprint 3c's `otp_verifications`/`doctor_availability` additions followed rather than revisited.
+### Full RLS Coverage (11 of 19 Tables)
+As of Sprint 5 (2026-09-15), RLS + `FORCE ROW LEVEL SECURITY` is enabled across all 11 patient-data tables in `src/backend/src/config/schema.sql`:
+- Core clinical & patient tables: `patients`, `medical_records`, `lab_results`, `sick_leaves`
+- Operational & billing tables: `visits`, `visit_invoices`, `invoice_items`, `invoice_payments`, `patient_care_team`, `appointments`, `patient_invoices`
+- Conflict detection under patient sessions uses `SECURITY DEFINER` helpers (`appointment_conflict_id()`, `doctor_slot_taken()`) with `SET search_path = public, pg_temp` so patients learn only whether a slot is taken, never whose appointment occupies it.
+- Deliberately RLS-free (8 tables): pre-authentication tables keyed by secret token/OTP (`otp_verifications`, `password_setup_tokens`), staff/reference tables (`users`, `doctors`, `departments`, `clinic_services`, `doctor_availability`), and append-only `audit_log` (no `UPDATE`/`DELETE` grant to `pdms_app`).
+- Full details: `docs/psm2/rls-policy-guidelines.md` and `docs/psm2/rls-expansion-2026-09-15.md`.
 
 ---
 
@@ -415,9 +422,9 @@ Security Groups:
   ec2-sg:  inbound 5000 from alb-sg; outbound 5432 to rds-sg
   rds-sg:  inbound 5432 from ec2-sg only; no outbound
 
-RDS: db.t3.micro, PostgreSQL, encrypted (KMS), publicly_accessible=false, backup 7 days
+RDS: db.t3.micro, PostgreSQL 16.14, encrypted (KMS), publicly_accessible=false, Multi-AZ (module default backup 7 days; root variables.tf temporary Free Tier override: 1 day)
 EC2: t3.small, private subnet, SSM Session Manager (no SSH port open)
-ALB: HTTPS only, TLS policy TLS13-1-2-2021-06
+ALB: HTTPS-only module default, TLS policy TLS13-1-2-2021-06 (root variables.tf temporary override: enable_https=false pending clinic domain/ACM cert; must flip to true before holding real PHI)
 ```
 
 ---
