@@ -1445,16 +1445,23 @@ CREATE POLICY admin_all_patient_invoices ON patient_invoices
   USING (current_setting('app.current_role', true) IN ('admin', 'superadmin'))
   WITH CHECK (current_setting('app.current_role', true) IN ('admin', 'superadmin'));
 
--- Doctor: clinic-wide read. This mirrors the behaviour that exists today —
--- invoicesController.downloadInvoice lets any doctor fetch any invoice file,
--- and only the patient branch is ownership-checked. Narrowing doctors to
--- their own patients would be a tighter, more minimum-necessary rule, but it
--- is a behaviour change rather than a second layer under existing behaviour,
--- so it is left as a deliberate follow-up rather than smuggled in here.
+-- Doctor: minimum-necessary read, confined to patients directly assigned to
+-- them or on their care team (same scope as doctor_select_sick_leaves and
+-- doctor_select_lab_results). No recursion: neither `patients` nor
+-- `patient_care_team` policies subquery `patient_invoices`.
 DROP POLICY IF EXISTS doctor_select_patient_invoices ON patient_invoices;
 CREATE POLICY doctor_select_patient_invoices ON patient_invoices
   FOR SELECT
-  USING (current_setting('app.current_role', true) = 'doctor');
+  USING (
+    current_setting('app.current_role', true) = 'doctor'
+    AND patient_id IN (
+      SELECT patient_id FROM patients
+       WHERE assigned_doctor_id = NULLIF(current_setting('app.current_doctor_id', true), '')::UUID
+      UNION
+      SELECT patient_id FROM patient_care_team
+       WHERE doctor_id = NULLIF(current_setting('app.current_doctor_id', true), '')::UUID
+    )
+  );
 
 -- Patient: their own billing documents only. This is the layer that backs up
 -- the hand-written check in invoicesController.downloadInvoice, whose own

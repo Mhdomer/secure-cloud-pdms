@@ -167,8 +167,15 @@ function CreateStaffAccountSheet() {
     createUserMutation.mutate(payload)
   }
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    if (!nextOpen) {
+      createUserMutation.reset()
+    }
+  }
+
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetTrigger asChild>
         <Button type="button" className="gap-1.5">
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -277,6 +284,15 @@ function CreateStaffAccountSheet() {
                   )}
                 />
               </div>
+            )}
+
+            {createUserMutation.isError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-danger-500/30 bg-danger-50 px-3 py-2 text-sm text-danger-600"
+              >
+                {t('users.create.error')}
+              </p>
             )}
 
             <Button

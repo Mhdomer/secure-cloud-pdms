@@ -72,7 +72,7 @@ async function uploadInvoice(req, res) {
   }
 }
 
-/** Admin/superadmin/doctor: list invoices for a patient. Optional ?category= narrows to 'invoice' | 'consent' | 'other'. */
+/** Admin/superadmin/doctor: list invoices for a patient (doctors are RLS-scoped to their assigned/care-team patients). Optional ?category= narrows to 'invoice' | 'consent' | 'other'. */
 async function getInvoices(req, res) {
   const { patientId } = req.params;
   const { category } = req.query;
@@ -124,11 +124,10 @@ async function getMyInvoices(req, res) {
 }
 
 /**
- * Admin/superadmin/doctor: download any invoice file. Patient: only their
- * own. Since 2026-09-15 the patient_select_own_invoices RLS policy enforces
- * that in the database too, so this check is no longer the only thing
- * standing between a patient session and someone else's invoice — it now
- * turns what RLS would render as a 404-by-absence into an explicit one.
+ * Admin/superadmin: download any invoice file. Doctor: assigned or care-team
+ * patients only (enforced by doctor_select_patient_invoices RLS). Patient:
+ * only their own (enforced by both patient_select_own_invoices RLS and the
+ * explicit check below).
  */
 async function downloadInvoice(req, res) {
   const { invoiceId } = req.params;

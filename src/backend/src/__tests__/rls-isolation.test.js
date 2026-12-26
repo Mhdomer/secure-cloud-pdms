@@ -594,13 +594,22 @@ describeDb('cross-tenant isolation (live PostgreSQL RLS)', () => {
       expect(res.rows).toHaveLength(0);
     });
 
-    it('keeps clinic-wide read for doctors, matching existing behaviour', async () => {
+    it('confines a doctor to billing documents for their assigned or care-team patients', async () => {
       const res = await asSession(
         { userId: fx.doctorAUser, role: 'doctor', doctorId: fx.doctorA },
         'SELECT invoice_id FROM patient_invoices WHERE invoice_id = ANY($1)',
         [[fx.invoiceA, fx.invoiceB]]
       );
-      expect(res.rows).toHaveLength(2);
+      expect(res.rows.map((r) => r.invoice_id)).toEqual([fx.invoiceA]);
+    });
+
+    it('returns nothing when a doctor asks for an unassigned patient’s invoice by id', async () => {
+      const res = await asSession(
+        { userId: fx.doctorAUser, role: 'doctor', doctorId: fx.doctorA },
+        'SELECT file_path FROM patient_invoices WHERE invoice_id = $1',
+        [fx.invoiceB]
+      );
+      expect(res.rows).toHaveLength(0);
     });
 
     it('refuses a patient write — the table is upload-only for reception', async () => {

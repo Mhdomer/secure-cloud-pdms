@@ -40,7 +40,7 @@ PSM 1 (Analysis and Design) is complete. This directory tracks PSM 2 implementat
 - [x] Database: Audit log (`SELECT`/`INSERT`-only enforcement on `audit_log`)
 - [x] Frontend: React 18 SPA (4 role-specific dashboards, EN/AR bilingual with full RTL, plural-aware `i18n:check`)
 - [x] Pipeline: GitHub Actions (`ci.yml`, `security-scan.yml` with SonarQube + live Postgres RLS Jest suite + Trivy `CRITICAL,HIGH` + Checkov, `deploy.yml`, `demo-branch-guard.yml`)
-- [x] Testing: Automated Jest suite (12 suites, 206 tests including live cross-tenant RLS isolation)
+- [x] Testing: Automated Jest suite (12 suites, 207 tests including live cross-tenant RLS isolation)
 - [x] Testing: White-box + black-box penetration testing (found and fixed Sprint 5 `sick_leaves` CRITICAL IDOR + 4 lesser findings)
 - [x] Testing: Live RTO drill (measured 17m40s infra / 47m48s full service against revised NFR-06a <= 25 min / NFR-06b <= 60 min)
 - [x] Compliance: HIPAA §164.312 IaC-level assessment (live AWS Security Hub blocked by account-level `SubscriptionRequiredException`)

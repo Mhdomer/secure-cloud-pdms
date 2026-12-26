@@ -109,7 +109,7 @@ What has been measured, not just designed:
 
 - **Full `terraform apply`**: 110 of 110 resources, 0 drift. Torn down afterwards to keep cost at zero, and redeployable on demand.
 - **Checkov**: 399 passed, 0 failed. **Trivy**: 0 vulnerabilities on the CI-built image.
-- **206 backend tests** across 12 suites, including JWT tampering, the full role matrix, and a live cross-tenant PostgreSQL RLS isolation suite running in CI.
+- **207 backend tests** across 12 suites, including JWT tampering, the full role matrix, and a live cross-tenant PostgreSQL RLS isolation suite running in CI.
 - **Penetration test**: found and fixed one critical cross-tenant IDOR plus four smaller issues.
 - **Recovery drill**: infrastructure back in 17m40s, full service in 47m48s.
 

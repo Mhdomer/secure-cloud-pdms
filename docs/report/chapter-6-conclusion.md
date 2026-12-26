@@ -44,7 +44,7 @@ The delivered system substantially exceeds the functional scope specified in Cha
 
 **Partially achieved.** This is the objective on which the project falls short, and the shortfall is specific rather than general.
 
-**Achieved.** The automated vulnerability assessment is complete. Checkov reports 399 passing infrastructure checks with zero failures and 46 individually justified suppressions. Trivy reports no critical or high findings against the built container image. SonarQube passes on security, reliability, maintainability, duplication and security hotspots. Penetration testing was carried out white-box and black-box and produced five findings, of which one was a genuine critical cross-tenant vulnerability (described in Section 6.3.1), subsequently remediated and pinned by an automated regression test. A suite of 206 automated tests across 12 suites now covers the security controls themselves, including live cross-tenant PostgreSQL RLS isolation executed automatically in CI.
+**Achieved.** The automated vulnerability assessment is complete. Checkov reports 399 passing infrastructure checks with zero failures and 46 individually justified suppressions. Trivy reports no critical or high findings against the built container image. SonarQube passes on security, reliability, maintainability, duplication and security hotspots. Penetration testing was carried out white-box and black-box and produced five findings, of which one was a genuine critical cross-tenant vulnerability (described in Section 6.3.1), subsequently remediated and pinned by an automated regression test. A suite of 207 automated tests across 12 suites now covers the security controls themselves, including live cross-tenant PostgreSQL RLS isolation executed automatically in CI.
 
 The Recovery Time Objective test was executed live against real infrastructure, measuring 47 minutes 48 seconds from a verified-empty account to serving traffic. That result is discussed in Section 6.3.2.
 
@@ -98,10 +98,9 @@ Doctor and administrator accounts authenticate with a username and password alon
 
 #### 6.3.5 Verification gaps
 
-Two gaps in what the project can evidence remain, distinct from gaps in what it built (the earlier gap in CI database verification was closed by wiring an ephemeral `postgres:16-alpine` service container into `.github/workflows/security-scan.yml`):
+One gap in what the project can evidence remains, distinct from gaps in what it built (the earlier gaps in CI database verification and clinic-wide doctor invoice reads were both closed by wiring an ephemeral `postgres:16-alpine` service container into `.github/workflows/security-scan.yml` and scoping `doctor_select_patient_invoices` to assigned and care-team patients):
 
-- **The front end has no automated tests.** The backend carries 206; the front end carries none.
-- **Doctor access to billing documents is broader than minimum-necessary.** Any doctor may retrieve any patient's billing document. Row-level security was added to that table deliberately mirroring this existing behaviour rather than narrowing it, so that a security change did not silently alter functionality. The minimum-necessary question remains open.
+- **The front end has no automated tests.** The backend carries 207; the front end carries none.
 
 #### 6.3.6 The demonstration build is not the evaluated system
 

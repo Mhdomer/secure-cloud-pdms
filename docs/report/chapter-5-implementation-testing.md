@@ -147,7 +147,7 @@ Testing for this project is necessarily broader than functional verification. A 
 
 | Activity | Method | Outcome |
 | --- | --- | --- |
-| Automated testing | Jest unit and integration suite | 206 tests passing (12 suites, incl. live PostgreSQL RLS isolation in CI) |
+| Automated testing | Jest unit and integration suite | 207 tests passing (12 suites, incl. live PostgreSQL RLS isolation in CI) |
 | White-box testing | Static analysis and structured code review | 1 critical, 4 lesser findings; all remediated |
 | Black-box testing | Manual penetration testing against a running instance | Confirmed the critical finding exploitable; fix verified |
 | Security scanning | Trivy, SonarQube, Checkov | 0 critical/high findings at conclusion |
@@ -157,7 +157,7 @@ Testing for this project is necessarily broader than functional verification. A 
 
 #### 5.4.1 Automated Testing
 
-The back end carries 206 automated tests across 12 suites (1,717 lines of test code). The suite deliberately concentrates on the security controls rather than on feature coverage, because an earlier test suite covering only pure utility functions had produced a coverage figure while asserting nothing about whether the system's access controls functioned.
+The back end carries 207 automated tests across 12 suites (1,726 lines of test code). The suite deliberately concentrates on the security controls rather than on feature coverage, because an earlier test suite covering only pure utility functions had produced a coverage figure while asserting nothing about whether the system's access controls functioned.
 
 Coverage is organised as follows:
 
@@ -174,7 +174,7 @@ Three properties of this suite are worth recording as methodology:
 2. **It was verified by mutation.** The patient session was deliberately altered to carry an administrator role, and exactly the seven isolation assertions failed. A suite that cannot be made to fail is not evidence.
 3. **It leaves no residue.** The entire suite executes inside a single transaction that is rolled back, with each test fenced by a savepoint. The database is left byte-identical, and the suite requires no privileged credentials.
 
-The continuous integration pipeline runs this isolation suite on every pull request and push to `main`. The `sast` job in `.github/workflows/security-scan.yml` provisions an ephemeral `postgres:16-alpine` service container, applies `schema.sql`, configures the unprivileged `pdms_app` role with a per-run generated password, seeds two doctor fixtures (`src/backend/scripts/init-ci-db.js`), and executes all 206 tests (including all 75 live cross-tenant RLS assertions) prior to SonarQube analysis. Both halves of the two-layer authorisation claim are therefore verified automatically on every commit.
+The continuous integration pipeline runs this isolation suite on every pull request and push to `main`. The `sast` job in `.github/workflows/security-scan.yml` provisions an ephemeral `postgres:16-alpine` service container, applies `schema.sql`, configures the unprivileged `pdms_app` role with a per-run generated password, seeds two doctor fixtures (`src/backend/scripts/init-ci-db.js`), and executes all 207 tests (including all 76 live cross-tenant RLS assertions) prior to SonarQube analysis. Both halves of the two-layer authorisation claim are therefore verified automatically on every commit.
 
 #### 5.4.2 White-Box Testing
 

@@ -97,15 +97,13 @@ uploaded):
 | `doctor_select_patient_invoices` | doctor | Clinic-wide read |
 | `patient_select_own_invoices` | patient | Own documents only |
 
-### One deliberate non-change
+### Follow-up completed (2026-12-26)
 
-`doctor_select_patient_invoices` grants doctors clinic-wide read rather than
-scoping them to their own patients. That **mirrors existing behaviour** —
-`downloadInvoice` already let any doctor fetch any invoice, and only the
-patient branch was ownership-checked. Narrowing it would be a behaviour
-change smuggled in under a security fix. It is a legitimate
-minimum-necessary tightening and is left as a flagged follow-up, not done
-quietly here.
+`doctor_select_patient_invoices` was subsequently narrowed from clinic-wide
+read to assigned and care-team patients only (matching
+`doctor_select_sick_leaves` and `doctor_select_lab_results`), and
+`rls-isolation.test.js` was updated to assert both scoped listing and
+direct by-ID denial for unassigned patients.
 
 ## The NULLIF rule, again
 
