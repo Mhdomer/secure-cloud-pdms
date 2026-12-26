@@ -29,6 +29,21 @@ jobs:
     name: SonarQube SAST
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: pdms
+          POSTGRES_USER: postgres
+          # Ephemeral per-run password for the throwaway CI container only.
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -p 5432 -U postgres -d pdms"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,26 +61,38 @@ jobs:
         working-directory: src/backend
         run: npm ci
 
+      - name: Bootstrap PostgreSQL schema for RLS tests
+        # Applies schema.sql against the ephemeral postgres:16-alpine service
+        # container, sets a random per-run password on least-privilege pdms_app,
+        # and seeds two doctor fixtures so src/__tests__/rls-isolation.test.js
+        # verifies the PostgreSQL RLS layer in CI alongside JWT/RBAC middleware.
+        working-directory: src/backend
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_NAME: pdms
+          CI_PG_SUPERUSER: postgres
+          CI_PG_SUPERUSER_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          APP_PW="$(openssl rand -hex 24)"
+          echo "::add-mask::${APP_PW}"
+          echo "DB_PASSWORD=${APP_PW}" >> "$GITHUB_ENV"
+          DB_PASSWORD="${APP_PW}" node scripts/init-ci-db.js
+
       - name: Run backend tests with coverage
         # Generates src/backend/coverage/lcov.info, which
         # sonar.javascript.lcov.reportPaths (sonar-project.properties) reads
-        # in the SonarQube Scan step below. No continue-on-error — a failing
-        # test suite should block the gate exactly like any other finding.
+        # in the SonarQube Scan step below. Runs the full suite including
+        # live PostgreSQL cross-tenant RLS isolation (rls-isolation.test.js)
+        # as the unprivileged pdms_app role. No continue-on-error — a failing
+        # test suite blocks the gate exactly like any other security finding.
         working-directory: src/backend
         env:
-          # src/__tests__/rls-isolation.test.js asserts cross-tenant
-          # isolation against a live PostgreSQL (the regression test for the
-          # Sprint 5 CRITICAL IDOR on sick_leaves). There is no database in
-          # this job, so it is skipped here and runs locally instead:
-          #   cd src/backend && npm test
-          #
-          # This is a real coverage gap, not a resolved one: the two-layer
-          # RBAC claim is only half-verified in CI (JWT + role middleware
-          # run here; the PostgreSQL policy layer does not). Closing it
-          # needs a postgres service container plus a seed step — schema.sql
-          # generates pdms_app's password at random, and the isolation test
-          # needs two seeded doctors whose specialisation FKs resolve.
-          SKIP_DB_TESTS: "1"
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_NAME: pdms
+          DB_USER: pdms_app
+          DB_SSL: "false"
         run: npm run test:coverage
 
       - name: SonarQube Scan
